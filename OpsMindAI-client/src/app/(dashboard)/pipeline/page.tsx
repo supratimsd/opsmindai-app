@@ -4,7 +4,6 @@ import { motion, AnimatePresence } from "framer-motion";
 import {
     GitBranch,
     Server,
-    Activity,
     Shield,
     Code2,
     TestTube2,
@@ -17,6 +16,8 @@ import {
     RotateCcw,
     Play,
     SkipForward,
+    ChevronRight,
+    Terminal,
 } from "lucide-react";
 import { Card, CardContent, CardHeader, CardTitle } from "@/components/ui/card";
 import { Badge } from "@/components/ui/badge";
@@ -34,6 +35,8 @@ interface StageInfo {
     shortLabel:  string;
     icon:        React.ElementType;
     description: string;
+    color:       string;
+    glowColor:   string;
 }
 
 interface PipelineEvent {
@@ -64,6 +67,8 @@ const STAGES: StageInfo[] = [
         shortLabel:  "SRE Monitor",
         icon:        Shield,
         description: "Ingests alert or log, runs root-cause analysis, classifies bug vs infra issue",
+        color:       "violet",
+        glowColor:   "rgba(139,92,246,0.5)",
     },
     {
         id:          "testing_initial",
@@ -71,6 +76,8 @@ const STAGES: StageInfo[] = [
         shortLabel:  "Initial Tests",
         icon:        TestTube2,
         description: "Runs full test suite against current codebase to surface failures",
+        color:       "cyan",
+        glowColor:   "rgba(6,182,212,0.5)",
     },
     {
         id:          "code_refactor",
@@ -78,6 +85,8 @@ const STAGES: StageInfo[] = [
         shortLabel:  "Refactor",
         icon:        Code2,
         description: "Detects code smells and bugs, generates patches, opens PR",
+        color:       "amber",
+        glowColor:   "rgba(245,158,11,0.5)",
     },
     {
         id:          "testing_verify",
@@ -85,35 +94,77 @@ const STAGES: StageInfo[] = [
         shortLabel:  "Verify Fixes",
         icon:        TestTube2,
         description: "Re-runs test suite to confirm all code fixes pass",
+        color:       "cyan",
+        glowColor:   "rgba(6,182,212,0.5)",
     },
     {
         id:          "sre_remediate",
         label:       "SRE Remediate",
-        shortLabel:  "Remediate",
+        shortLabel:  "SRE Restart",
         icon:        Server,
         description: "Executes remediation playbook and restarts the server",
+        color:       "emerald",
+        glowColor:   "rgba(52,211,153,0.5)",
     },
 ];
 
-// ── Color / style maps ─────────────────────────────────────────────────────────
+// ── Color maps ─────────────────────────────────────────────────────────────────
 
-const stageColor = (status: StageStatus) => {
-    switch (status) {
-        case "running":   return { node: "bg-cyan-500/15 border-cyan-500/50 shadow-[0_0_20px_rgba(6,182,212,0.35)]", text: "text-cyan-400", badge: "bg-cyan-500/10 text-cyan-400" };
-        case "completed": return { node: "bg-emerald-500/10 border-emerald-500/40", text: "text-emerald-400", badge: "bg-emerald-500/10 text-emerald-400" };
-        case "failed":    return { node: "bg-red-500/10 border-red-500/40",         text: "text-red-400",     badge: "bg-red-500/10 text-red-400" };
-        case "skipped":   return { node: "bg-white/5 border-white/10",              text: "text-slate-500",   badge: "bg-white/5 text-slate-500" };
-        default:          return { node: "bg-white/3 border-white/8",               text: "text-slate-600",   badge: "bg-white/5 text-slate-600" };
+const stageCardStyle = (status: StageStatus, color: string) => {
+    if (status === "running") {
+        const map: Record<string, string> = {
+            violet:  "bg-violet-500/10 border-violet-500/60",
+            cyan:    "bg-cyan-500/10 border-cyan-500/60",
+            amber:   "bg-amber-500/10 border-amber-500/60",
+            emerald: "bg-emerald-500/10 border-emerald-500/60",
+        };
+        return map[color] ?? "bg-cyan-500/10 border-cyan-500/60";
     }
+    if (status === "completed") return "bg-emerald-500/5 border-emerald-500/30";
+    if (status === "failed")    return "bg-red-500/5 border-red-500/30";
+    if (status === "skipped")   return "bg-white/3 border-white/8";
+    return "bg-white/3 border-white/8";
 };
 
-const statusIcon = (status: StageStatus, size = "w-5 h-5") => {
+const stageIconStyle = (status: StageStatus, color: string) => {
+    if (status === "running") {
+        const map: Record<string, string> = {
+            violet:  "text-violet-400 bg-violet-500/15 border-violet-500/30",
+            cyan:    "text-cyan-400 bg-cyan-500/15 border-cyan-500/30",
+            amber:   "text-amber-400 bg-amber-500/15 border-amber-500/30",
+            emerald: "text-emerald-400 bg-emerald-500/15 border-emerald-500/30",
+        };
+        return map[color] ?? "text-cyan-400 bg-cyan-500/15 border-cyan-500/30";
+    }
+    if (status === "completed") return "text-emerald-400 bg-emerald-500/10 border-emerald-500/20";
+    if (status === "failed")    return "text-red-400 bg-red-500/10 border-red-500/20";
+    if (status === "skipped")   return "text-slate-500 bg-white/5 border-white/10";
+    return "text-slate-500 bg-white/5 border-white/10";
+};
+
+const stageLabelStyle = (status: StageStatus, color: string) => {
+    if (status === "running") {
+        const map: Record<string, string> = {
+            violet:  "text-violet-300",
+            cyan:    "text-cyan-300",
+            amber:   "text-amber-300",
+            emerald: "text-emerald-300",
+        };
+        return map[color] ?? "text-cyan-300";
+    }
+    if (status === "completed") return "text-emerald-300";
+    if (status === "failed")    return "text-red-300";
+    if (status === "skipped")   return "text-slate-500";
+    return "text-slate-400";
+};
+
+const statusIcon = (status: StageStatus) => {
     switch (status) {
-        case "running":   return <Loader2      className={`${size} text-cyan-400 animate-spin`} />;
-        case "completed": return <CheckCircle2 className={`${size} text-emerald-400`} />;
-        case "failed":    return <XCircle      className={`${size} text-red-400`} />;
-        case "skipped":   return <SkipForward  className={`${size} text-slate-500`} />;
-        default:          return <Clock        className={`${size} text-slate-600`} />;
+        case "running":   return <Loader2      className="w-4 h-4 animate-spin" />;
+        case "completed": return <CheckCircle2 className="w-4 h-4 text-emerald-400" />;
+        case "failed":    return <XCircle      className="w-4 h-4 text-red-400" />;
+        case "skipped":   return <SkipForward  className="w-4 h-4 text-slate-500" />;
+        default:          return <Clock        className="w-4 h-4 text-slate-600" />;
     }
 };
 
@@ -128,6 +179,9 @@ const eventDot = (status: string) => {
     }
 };
 
+const stageName = (stage: string) =>
+    STAGES.find(s => s.id === stage)?.shortLabel ?? stage;
+
 // ── Animations ─────────────────────────────────────────────────────────────────
 
 const container = { hidden: { opacity: 0 }, visible: { opacity: 1, transition: { staggerChildren: 0.08 } } };
@@ -137,23 +191,91 @@ const item      = { hidden: { opacity: 0, y: 16 }, visible: { opacity: 1, y: 0 }
 
 const API_BASE = process.env.NEXT_PUBLIC_API_BASE_URL ?? "http://localhost:8000/api/v1";
 
+// ── Agent Card ─────────────────────────────────────────────────────────────────
+
+function AgentCard({ stage, status }: { stage: StageInfo; status: StageStatus }) {
+    const isRunning   = status === "running";
+    const cardStyle   = stageCardStyle(status, stage.color);
+    const iconStyle   = stageIconStyle(status, stage.color);
+    const labelStyle  = stageLabelStyle(status, stage.color);
+
+    const glowAnim = isRunning ? {
+        boxShadow: [
+            `0 0 0px ${stage.glowColor.replace("0.5", "0")}`,
+            `0 0 32px ${stage.glowColor}`,
+            `0 0 0px ${stage.glowColor.replace("0.5", "0")}`,
+        ],
+    } : {};
+
+    return (
+        <motion.div
+            animate={glowAnim}
+            transition={isRunning ? { duration: 1.6, repeat: Infinity, ease: "easeInOut" } : {}}
+            className={`relative rounded-xl border-2 p-4 transition-all duration-500 ${cardStyle}`}
+        >
+            {/* Blinking pulse ring when active */}
+            {isRunning && (
+                <motion.div
+                    className="absolute inset-0 rounded-xl border-2 border-current opacity-0"
+                    animate={{ opacity: [0, 0.6, 0], scale: [1, 1.04, 1] }}
+                    transition={{ duration: 1.6, repeat: Infinity, ease: "easeInOut" }}
+                    style={{ borderColor: stage.glowColor }}
+                />
+            )}
+
+            {/* Icon */}
+            <div className={`w-11 h-11 rounded-xl border flex items-center justify-center mb-3 ${iconStyle}`}>
+                <stage.icon className="w-5 h-5" />
+            </div>
+
+            {/* Label + status icon */}
+            <div className="flex items-start justify-between gap-1 mb-1">
+                <p className={`text-sm font-semibold leading-tight ${labelStyle}`}>
+                    {stage.label}
+                </p>
+                <span className={iconStyle.split(" ")[0]}>{statusIcon(status)}</span>
+            </div>
+
+            {/* Description */}
+            <p className="text-[11px] text-muted-foreground leading-relaxed mt-1">
+                {stage.description}
+            </p>
+
+            {/* Status badge */}
+            <div className="mt-3 flex items-center gap-2">
+                {isRunning ? (
+                    <span className="flex items-center gap-1.5 text-[10px] font-medium tracking-wide uppercase">
+                        <motion.span
+                            className="w-1.5 h-1.5 rounded-full"
+                            style={{ backgroundColor: stage.glowColor.replace("0.5", "1") }}
+                            animate={{ opacity: [1, 0.2, 1] }}
+                            transition={{ duration: 0.8, repeat: Infinity }}
+                        />
+                        <span className={labelStyle}>Active</span>
+                    </span>
+                ) : (
+                    <Badge className="text-[10px] border-0 bg-white/5 text-muted-foreground capitalize px-2">
+                        {status}
+                    </Badge>
+                )}
+            </div>
+        </motion.div>
+    );
+}
+
 // ── Component ──────────────────────────────────────────────────────────────────
 
 export default function PipelinePage() {
-    // Input state
-    const [repoUrl, setRepoUrl] = useState("");
+    const [repoUrl, setRepoUrl]               = useState("");
+    const [pipelineId, setPipelineId]         = useState<string | null>(null);
+    const [pipelineState, setPipelineState]   = useState<PipelineState | null>(null);
+    const [events, setEvents]                 = useState<PipelineEvent[]>([]);
+    const [submitting, setSubmitting]         = useState(false);
+    const [running, setRunning]               = useState(false);
+    const [error, setError]                   = useState<string | null>(null);
 
-    // Pipeline run state
-    const [pipelineId, setPipelineId]       = useState<string | null>(null);
-    const [pipelineState, setPipelineState] = useState<PipelineState | null>(null);
-    const [events, setEvents]               = useState<PipelineEvent[]>([]);
-    const [submitting, setSubmitting]       = useState(false);
-    const [running, setRunning]             = useState(false);
-    const [error, setError]                 = useState<string | null>(null);
-
-    const esRef          = useRef<EventSource | null>(null);
-    const logEndRef      = useRef<HTMLDivElement>(null);
-    const [selectedStage, setSelectedStage] = useState<string>(STAGES[0].id);
+    const esRef     = useRef<EventSource | null>(null);
+    const logEndRef = useRef<HTMLDivElement>(null);
 
     useEffect(() => {
         logEndRef.current?.scrollIntoView({ behavior: "smooth" });
@@ -203,7 +325,6 @@ export default function PipelinePage() {
                             current_stage: ev.status === "started" ? ev.stage : prev.current_stage,
                         };
                     });
-                    if (ev.status === "started") setSelectedStage(ev.stage);
                 }
 
                 if (ev.stage === "pipeline" && (ev.status === "completed" || ev.status === "failed")) {
@@ -224,6 +345,10 @@ export default function PipelinePage() {
     const handleSubmit = async () => {
         const repo = repoUrl.trim();
         if (!repo) { setError("Enter a GitHub repository URL first."); return; }
+        if (!repo.startsWith("https://github.com/")) {
+            setError("Only GitHub repositories are supported (https://github.com/...)");
+            return;
+        }
 
         setError(null);
         setSubmitting(true);
@@ -287,9 +412,6 @@ export default function PipelinePage() {
     };
 
     const overallStatus = pipelineState?.status ?? "idle";
-    const currentStageInfo = STAGES.find(s => s.id === selectedStage)!;
-    const selectedStageStatus: StageStatus = pipelineState?.stages?.[selectedStage] ?? "pending";
-    const selectedColors = stageColor(selectedStageStatus);
 
     return (
         <motion.div variants={container} initial="hidden" animate="visible" className="space-y-6">
@@ -303,7 +425,7 @@ export default function PipelinePage() {
                     <div>
                         <h1 className="text-2xl font-bold text-white">Autonomous Pipeline</h1>
                         <p className="text-muted-foreground text-sm">
-                            Enter a GitHub repo — agents analyse, fix, and verify your code end-to-end
+                            Paste a GitHub repo — agents analyse, fix, and verify your code end-to-end
                         </p>
                     </div>
                 </div>
@@ -331,7 +453,7 @@ export default function PipelinePage() {
                         <CardContent className="space-y-4">
                             <div>
                                 <label className="text-xs text-muted-foreground mb-1.5 block">
-                                    GitHub Repository URL
+                                    GitHub Repository URL <span className="text-amber-400/70">(GitHub only)</span>
                                 </label>
                                 <Input
                                     value={repoUrl}
@@ -364,160 +486,115 @@ export default function PipelinePage() {
                 </motion.div>
             )}
 
-            {/* ── Pipeline visualisation ─────────────────────────────────── */}
+            {/* ── Pipeline ID + overall status ───────────────────────────── */}
             {pipelineState && (
-                <motion.div variants={item}>
-                    <Card className="bg-card border-white/5 overflow-hidden">
-                        <CardContent className="p-8">
-                            {/* Overall status bar */}
-                            <div className="flex items-center justify-between mb-8">
-                                <div className="flex items-center gap-3">
-                                    {overallStatus === "running" && <Loader2 className="w-4 h-4 text-cyan-400 animate-spin" />}
-                                    {overallStatus === "completed" && <CheckCircle2 className="w-4 h-4 text-emerald-400" />}
-                                    {overallStatus === "failed" && <XCircle className="w-4 h-4 text-red-400" />}
-                                    {overallStatus === "queued" && <Clock className="w-4 h-4 text-amber-400" />}
-                                    <span className="text-sm text-muted-foreground font-mono">
-                                        {pipelineId}
-                                    </span>
-                                </div>
-                                <Badge className={`text-[11px] ${overallStatus === "completed" ? "bg-emerald-500/10 text-emerald-400" : overallStatus === "failed" ? "bg-red-500/10 text-red-400" : overallStatus === "running" ? "bg-cyan-500/10 text-cyan-400" : "bg-white/5 text-muted-foreground"} border-0`}>
-                                    {overallStatus}
-                                </Badge>
-                            </div>
-
-                            {/* Stage nodes */}
-                            <div className="relative flex items-start justify-between">
-                                <div className="absolute top-8 left-8 right-8 h-0.5 bg-white/5 z-0" />
-
-                                {STAGES.map((stage, i) => {
-                                    const sstatus: StageStatus = pipelineState.stages?.[stage.id] ?? "pending";
-                                    const colors    = stageColor(sstatus);
-                                    const isActive  = selectedStage === stage.id;
-
-                                    return (
-                                        <div key={stage.id} className="relative z-10 flex flex-col items-center cursor-pointer group" onClick={() => setSelectedStage(stage.id)}>
-                                            {i > 0 && (
-                                                <div className="absolute top-8 right-full w-full h-0.5 -mr-px">
-                                                    {sstatus === "completed" && <div className="h-full bg-emerald-500/50" />}
-                                                    {sstatus === "running" && (
-                                                        <motion.div
-                                                            className="h-full bg-gradient-to-r from-emerald-500/40 to-cyan-500/60"
-                                                            animate={{ opacity: [0.4, 1, 0.4] }}
-                                                            transition={{ duration: 1.8, repeat: Infinity }}
-                                                        />
-                                                    )}
-                                                </div>
-                                            )}
-
-                                            <motion.div
-                                                animate={sstatus === "running" ? {
-                                                    boxShadow: ["0 0 0px rgba(6,182,212,0)", "0 0 24px rgba(6,182,212,0.5)", "0 0 0px rgba(6,182,212,0)"],
-                                                } : {}}
-                                                transition={sstatus === "running" ? { duration: 1.8, repeat: Infinity } : {}}
-                                                className={`w-16 h-16 rounded-2xl border-2 flex items-center justify-center transition-all duration-300 ${colors.node} ${isActive ? "ring-2 ring-offset-2 ring-offset-[#030712] ring-white/10 scale-110" : "group-hover:scale-105"}`}
-                                            >
-                                                <stage.icon className={`w-7 h-7 ${colors.text}`} />
-                                            </motion.div>
-
-                                            <span className={`mt-3 text-[11px] font-medium text-center max-w-[80px] leading-tight ${colors.text}`}>
-                                                {stage.shortLabel}
-                                            </span>
-
-                                            <div className="mt-1.5">
-                                                {statusIcon(sstatus, "w-3.5 h-3.5")}
-                                            </div>
-                                        </div>
-                                    );
-                                })}
-                            </div>
-                        </CardContent>
-                    </Card>
+                <motion.div variants={item} className="flex items-center gap-3 px-1">
+                    {overallStatus === "running" && <Loader2 className="w-4 h-4 text-cyan-400 animate-spin shrink-0" />}
+                    {overallStatus === "completed" && <CheckCircle2 className="w-4 h-4 text-emerald-400 shrink-0" />}
+                    {overallStatus === "failed" && <XCircle className="w-4 h-4 text-red-400 shrink-0" />}
+                    {(overallStatus === "queued" || overallStatus === "idle") && <Clock className="w-4 h-4 text-amber-400 shrink-0" />}
+                    <span className="text-xs text-muted-foreground font-mono">{pipelineId}</span>
+                    <Badge className={`ml-1 text-[10px] border-0 capitalize ${
+                        overallStatus === "completed" ? "bg-emerald-500/10 text-emerald-400" :
+                        overallStatus === "failed"    ? "bg-red-500/10 text-red-400" :
+                        overallStatus === "running"   ? "bg-cyan-500/10 text-cyan-400" :
+                        "bg-white/5 text-muted-foreground"
+                    }`}>
+                        {overallStatus}
+                    </Badge>
                 </motion.div>
             )}
 
-            {/* ── Stage detail + event log ───────────────────────────────── */}
+            {/* ── Agent Cards ────────────────────────────────────────────── */}
             {pipelineState && (
-                <motion.div variants={item} className="grid grid-cols-1 lg:grid-cols-2 gap-4">
-                    {/* Selected stage card */}
-                    <Card className={`bg-card border transition-all duration-300 ${selectedColors.node.includes("cyan") ? "border-cyan-500/30" : selectedColors.node.includes("emerald") ? "border-emerald-500/30" : selectedColors.node.includes("red") ? "border-red-500/30" : "border-white/8"}`}>
-                        <CardHeader>
-                            <CardTitle className="text-white text-base flex items-center gap-2">
-                                <currentStageInfo.icon className={`w-5 h-5 ${selectedColors.text}`} />
-                                {currentStageInfo.label}
-                                <Badge className={`ml-auto text-[10px] border-0 ${selectedColors.badge}`}>
-                                    {selectedStageStatus}
-                                </Badge>
-                            </CardTitle>
-                        </CardHeader>
-                        <CardContent className="space-y-4">
-                            <p className="text-sm text-muted-foreground">{currentStageInfo.description}</p>
-
-                            {(() => {
-                                const stageEvents = events.filter(e => e.stage === selectedStage);
-                                const lastDetails = stageEvents.slice().reverse().find(e => Object.keys(e.details).length > 0)?.details ?? {};
-                                if (!Object.keys(lastDetails).length) return null;
-                                return (
-                                    <div className="grid grid-cols-2 gap-2">
-                                        {Object.entries(lastDetails).map(([k, v]) => (
-                                            <div key={k} className="p-3 rounded-lg bg-white/5 border border-white/5">
-                                                <p className="text-[10px] uppercase tracking-wider text-muted-foreground">{k.replace(/_/g, " ")}</p>
-                                                <p className="text-sm font-medium text-white mt-0.5 truncate">{String(v)}</p>
-                                            </div>
-                                        ))}
+                <motion.div variants={item}>
+                    {/* On large screens: flex row with arrows; on small: 3-col grid */}
+                    <div className="hidden lg:flex items-start gap-2">
+                        {STAGES.map((stage, i) => {
+                            const status: StageStatus = pipelineState.stages?.[stage.id] ?? "pending";
+                            return (
+                                <div key={stage.id} className="flex items-center gap-2 flex-1 min-w-0">
+                                    <div className="flex-1 min-w-0">
+                                        <AgentCard stage={stage} status={status} />
                                     </div>
-                                );
-                            })()}
-
-                            {selectedStageStatus === "running" && (
-                                <div className="flex items-center gap-2 text-xs text-cyan-400">
-                                    <Loader2 className="w-3.5 h-3.5 animate-spin" />
-                                    Processing…
+                                    {i < STAGES.length - 1 && (
+                                        <ChevronRight className={`w-4 h-4 shrink-0 transition-colors duration-500 ${
+                                            status === "completed" ? "text-emerald-400" : "text-white/15"
+                                        }`} />
+                                    )}
                                 </div>
-                            )}
-                        </CardContent>
-                    </Card>
+                            );
+                        })}
+                    </div>
+                    {/* Mobile / tablet grid */}
+                    <div className="grid grid-cols-1 sm:grid-cols-3 gap-3 lg:hidden">
+                        {STAGES.map((stage) => {
+                            const status: StageStatus = pipelineState.stages?.[stage.id] ?? "pending";
+                            return <AgentCard key={stage.id} stage={stage} status={status} />;
+                        })}
+                    </div>
+                </motion.div>
+            )}
 
-                    {/* Live event log */}
-                    <Card className="bg-card border-white/5">
-                        <CardHeader>
+            {/* ── Live Log Section ───────────────────────────────────────── */}
+            {pipelineState && (
+                <motion.div variants={item}>
+                    <Card className="bg-card border-white/8">
+                        <CardHeader className="pb-3">
                             <CardTitle className="text-white text-base flex items-center gap-2">
-                                <Activity className="w-4 h-4 text-amber-400" />
-                                Live Event Log
+                                <Terminal className="w-4 h-4 text-amber-400" />
+                                Pipeline Logs
                                 {running && (
                                     <span className="ml-auto flex items-center gap-1.5 text-xs text-cyan-400">
-                                        <span className="w-1.5 h-1.5 rounded-full bg-cyan-400 animate-pulse" />
-                                        Streaming
+                                        <motion.span
+                                            className="w-1.5 h-1.5 rounded-full bg-cyan-400"
+                                            animate={{ opacity: [1, 0.2, 1] }}
+                                            transition={{ duration: 0.8, repeat: Infinity }}
+                                        />
+                                        Live
+                                    </span>
+                                )}
+                                {!running && events.length > 0 && (
+                                    <span className="ml-auto text-xs text-muted-foreground">
+                                        {events.length} events
                                     </span>
                                 )}
                             </CardTitle>
                         </CardHeader>
                         <CardContent>
-                            <div className="space-y-2 max-h-72 overflow-y-auto pr-1">
+                            <div className="bg-black/30 rounded-lg border border-white/5 p-3 max-h-80 overflow-y-auto font-mono text-xs space-y-1.5">
                                 <AnimatePresence initial={false}>
                                     {events.length === 0 && (
-                                        <p className="text-xs text-muted-foreground py-4 text-center">
-                                            Waiting for events…
+                                        <p className="text-muted-foreground py-6 text-center">
+                                            Waiting for pipeline events…
                                         </p>
                                     )}
                                     {events.map((ev, i) => (
                                         <motion.div
                                             key={i}
-                                            initial={{ opacity: 0, x: -8 }}
-                                            animate={{ opacity: 1, x: 0 }}
-                                            className="flex items-start gap-3 p-2 rounded-lg hover:bg-white/5 transition-colors"
+                                            initial={{ opacity: 0, y: 4 }}
+                                            animate={{ opacity: 1, y: 0 }}
+                                            className="flex items-start gap-3"
                                         >
-                                            <span className={`w-2 h-2 rounded-full mt-1.5 shrink-0 ${eventDot(ev.status)}`} />
-                                            <div className="min-w-0">
-                                                <p className="text-sm text-white leading-snug">{ev.message}</p>
-                                                <div className="flex items-center gap-2 mt-0.5">
-                                                    <Badge variant="secondary" className="text-[10px] px-1.5 py-0 bg-white/5 text-muted-foreground border-0">
-                                                        {ev.stage}
-                                                    </Badge>
-                                                    <span className="text-[10px] text-muted-foreground font-mono">
-                                                        {new Date(ev.timestamp).toLocaleTimeString()}
-                                                    </span>
-                                                </div>
-                                            </div>
+                                            {/* Dot */}
+                                            <span className={`w-1.5 h-1.5 rounded-full mt-1.5 shrink-0 ${eventDot(ev.status)}`} />
+                                            {/* Time */}
+                                            <span className="text-muted-foreground shrink-0 w-[72px]">
+                                                {new Date(ev.timestamp).toLocaleTimeString()}
+                                            </span>
+                                            {/* Stage tag */}
+                                            <span className="shrink-0 px-1.5 py-0 rounded text-[10px] bg-white/5 text-muted-foreground min-w-[80px] text-center">
+                                                {stageName(ev.stage)}
+                                            </span>
+                                            {/* Message */}
+                                            <span className={`flex-1 leading-snug ${
+                                                ev.status === "completed" ? "text-emerald-300" :
+                                                ev.status === "failed"    ? "text-red-300"     :
+                                                ev.status === "started" || ev.status === "progress" ? "text-white" :
+                                                "text-muted-foreground"
+                                            }`}>
+                                                {ev.message}
+                                            </span>
                                         </motion.div>
                                     ))}
                                 </AnimatePresence>
@@ -528,14 +605,13 @@ export default function PipelinePage() {
                 </motion.div>
             )}
 
-            {/* ── Completion banner ──────────────────────────────────────── */}
+            {/* ── Completion / failure banner ────────────────────────────── */}
             <AnimatePresence>
                 {overallStatus === "completed" && (
                     <motion.div
                         initial={{ opacity: 0, y: 12 }}
                         animate={{ opacity: 1, y: 0 }}
                         exit={{ opacity: 0 }}
-                        variants={item}
                     >
                         <Card className="bg-emerald-500/5 border border-emerald-500/25">
                             <CardContent className="flex items-center gap-4 p-5">
@@ -543,7 +619,7 @@ export default function PipelinePage() {
                                 <div>
                                     <p className="text-white font-semibold">Pipeline completed successfully</p>
                                     <p className="text-sm text-muted-foreground mt-0.5">
-                                        All agents ran, code was fixed, and tests passed.
+                                        All agents ran — code was analysed, fixed, and verified.
                                     </p>
                                 </div>
                                 <Button onClick={handleReset} className="ml-auto bg-emerald-500/10 text-emerald-400 border border-emerald-500/20 hover:bg-emerald-500/20 shrink-0">
@@ -559,7 +635,6 @@ export default function PipelinePage() {
                         initial={{ opacity: 0, y: 12 }}
                         animate={{ opacity: 1, y: 0 }}
                         exit={{ opacity: 0 }}
-                        variants={item}
                     >
                         <Card className="bg-red-500/5 border border-red-500/25">
                             <CardContent className="flex items-center gap-4 p-5">
@@ -579,7 +654,7 @@ export default function PipelinePage() {
                 )}
             </AnimatePresence>
 
-            {/* ── How-it-works ───────────────────────────────────────────── */}
+            {/* ── How-it-works (shown before a run) ─────────────────────── */}
             {!pipelineId && (
                 <motion.div variants={item}>
                     <Card className="bg-card border-white/5">
